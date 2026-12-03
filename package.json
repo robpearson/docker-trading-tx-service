@@ -1,0 +1,23 @@
+{
+  "name": "docker-trading-tx-service",
+  "version": "1.0.0",
+  "description": "Trading Tx Service: a small Express API deployed as a Docker container by Octopus Deploy",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "test": "jest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robpearson/docker-trading-tx-service.git"
+  },
+  "author": "Rob Pearson",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}
