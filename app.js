@@ -11,6 +11,9 @@ const transactions = [
   { id: 'TX-1003', pair: 'EUR/GBP', side: 'BUY', amount: 50000, rate: 0.8571, status: 'PENDING' }
 ];
 
+// Currency pairs the desk can trade.
+const supportedPairs = ['AUD/USD', 'USD/JPY', 'EUR/GBP', 'AUD/NZD', 'EUR/USD'];
+
 function createApp() {
   const app = express();
   app.use(express.json());
@@ -21,6 +24,10 @@ function createApp() {
 
   app.get('/health', (req, res) => {
     res.json({ status: 'Healthy', version: VERSION, environment: ENVIRONMENT });
+  });
+
+  app.get('/pairs', (req, res) => {
+    res.json(supportedPairs);
   });
 
   app.get('/transactions', (req, res) => {

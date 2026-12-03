@@ -10,6 +10,12 @@ describe('Trading Tx Service', () => {
     expect(res.body.status).toBe('Healthy');
   });
 
+  test('GET /pairs lists the supported currency pairs', async () => {
+    const res = await request(app).get('/pairs');
+    expect(res.status).toBe(200);
+    expect(res.body).toContain('AUD/USD');
+  });
+
   test('GET /transactions returns the seeded transactions', async () => {
     const res = await request(app).get('/transactions');
     expect(res.status).toBe(200);
