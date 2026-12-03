@@ -17,6 +17,16 @@ On each Linux server, Octopus replaces the environment's container, runs the new
 | Staging | Non-prod Linux server | `trading-tx-service-staging` | 8081 |
 | Production | Production Linux server | `trading-tx-service-production` | 8080 |
 
+## Pull request environments
+
+Every pull request gets its own short-lived test environment in Octopus.
+
+1. Opening or pushing to a PR runs the **Pull request environment** workflow. It runs the tests and pushes `ghcr.io/robpearson/docker-trading-tx-service:1.1.0-pr.<number>.<run>.<attempt>`.
+2. It creates the ephemeral environment `pr-<number>` under the **Pull Requests** parent environment, creates a release in the **Pull Requests** channel and deploys it.
+3. Before the first deployment, Octopus runs the **Provision PR environment** runbook, which creates the PR's database (simulated).
+4. The PR's container `trading-tx-service-pr-<number>` runs on the non-prod Linux server on port `9000 + <number>`.
+5. Closing or merging the PR runs **Remove pull request environment**. Octopus runs the **Deprovision PR environment** runbook to remove the container and database, then deletes the environment.
+
 ## API
 
 | Method | Path | Description |

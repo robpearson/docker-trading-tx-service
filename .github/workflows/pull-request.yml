@@ -1,0 +1,129 @@
+name: Pull request environment
+
+# Builds the pull request, then creates an ephemeral environment in Octopus Deploy
+# (pr-<number>) and deploys the PR's image to it. Every new push to the PR redeploys
+# to the same environment. pull-request-closed.yml tears it down when the PR closes.
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  packages: write   # push the PR image to GitHub Container Registry
+  id-token: write   # OIDC login to Octopus Deploy
+
+concurrency:
+  group: pr-environment-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/robpearson/docker-trading-tx-service
+  OCTOPUS_URL: https://robpearson.octopus.app
+  OCTOPUS_SPACE: FinTech
+  OCTOPUS_PROJECT: Trading Tx Service
+  OCTOPUS_CHANNEL: Pull Requests
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  ENVIRONMENT_NAME: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  deploy-pr-environment:
+    name: Deploy to pr-${{ github.event.pull_request.number }}
+    # Pull requests from forks can't push images or log in to Octopus.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set version and host port
+        run: |
+          echo "PACKAGE_VERSION=1.1.0-pr.${PR_NUMBER}.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+          echo "HOST_PORT=$((9000 + PR_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        run: |
+          docker build . --tag "$IMAGE:$PACKAGE_VERSION"
+          docker push "$IMAGE:$PACKAGE_VERSION"
+
+      - name: Log in to Octopus Deploy
+        uses: OctopusDeploy/login@v1
+        with:
+          server: ${{ env.OCTOPUS_URL }}
+          service_account_id: e8f2fc95-9160-4419-be1d-8ebbb5326968
+
+      - name: Push build information
+        uses: OctopusDeploy/push-build-information-action@v3
+        with:
+          version: ${{ env.PACKAGE_VERSION }}
+          packages: robpearson/docker-trading-tx-service
+          overwrite_mode: OverwriteExisting
+
+      - name: Create ephemeral environment
+        uses: OctopusDeploy/create-ephemeral-environment@v1
+        with:
+          name: ${{ env.ENVIRONMENT_NAME }}
+          project: ${{ env.OCTOPUS_PROJECT }}
+
+      - name: Create Octopus release
+        uses: OctopusDeploy/create-release-action@v3
+        with:
+          project: ${{ env.OCTOPUS_PROJECT }}
+          channel: ${{ env.OCTOPUS_CHANNEL }}
+          release_number: ${{ env.PACKAGE_VERSION }}
+          package_version: ${{ env.PACKAGE_VERSION }}
+          release_notes: 'PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }} (${{ github.event.pull_request.head.sha }})'
+          custom_fields: |
+            PullRequestNumber: ${{ env.PR_NUMBER }}
+            HostPort: ${{ env.HOST_PORT }}
+
+      - name: Deploy to ephemeral environment
+        id: deploy
+        uses: OctopusDeploy/deploy-release-action@v3
+        with:
+          project: ${{ env.OCTOPUS_PROJECT }}
+          release_number: ${{ env.PACKAGE_VERSION }}
+          environments: ${{ env.ENVIRONMENT_NAME }}
+
+      - name: Wait for deployment
+        uses: OctopusDeploy/await-task-action@v3
+        with:
+          server_task_id: ${{ fromJSON(steps.deploy.outputs.server_tasks)[0].serverTaskId }}
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Deployed PR #${PR_NUMBER} to Octopus environment \`${ENVIRONMENT_NAME}\`"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Release | \`${PACKAGE_VERSION}\` |"
+            echo "| Image | \`${IMAGE}:${PACKAGE_VERSION}\` |"
+            echo "| Container | \`trading-tx-service-${ENVIRONMENT_NAME}\` on the non-prod Linux server |"
+            echo "| Port | ${HOST_PORT} |"
+            echo ""
+            echo "The environment is removed when this pull request is closed."
+          } >> "$GITHUB_STEP_SUMMARY"

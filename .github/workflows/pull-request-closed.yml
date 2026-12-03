@@ -1,0 +1,38 @@
+name: Remove pull request environment
+
+# When a pull request is merged or closed, deprovision its ephemeral environment in
+# Octopus Deploy. Octopus runs the project's "Deprovision PR environment" runbook,
+# which removes the PR's container and database, then deletes the environment.
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [closed]
+
+permissions:
+  id-token: write   # OIDC login to Octopus Deploy
+
+env:
+  OCTOPUS_URL: https://robpearson.octopus.app
+  OCTOPUS_SPACE: FinTech
+  OCTOPUS_PROJECT: Trading Tx Service
+
+jobs:
+  deprovision:
+    name: Deprovision pr-${{ github.event.pull_request.number }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Log in to Octopus Deploy
+        uses: OctopusDeploy/login@v1
+        with:
+          server: ${{ env.OCTOPUS_URL }}
+          service_account_id: e8f2fc95-9160-4419-be1d-8ebbb5326968
+
+      - name: Deprovision ephemeral environment
+        uses: OctopusDeploy/deprovision-ephemeral-environment@v1
+        with:
+          name: pr-${{ github.event.pull_request.number }}
+          project: ${{ env.OCTOPUS_PROJECT }}
