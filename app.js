@@ -24,7 +24,9 @@ function createApp() {
   });
 
   app.get('/transactions', (req, res) => {
-    res.json(transactions);
+    const { status } = req.query;
+    if (!status) return res.json(transactions);
+    res.json(transactions.filter(t => t.status === String(status).toUpperCase()));
   });
 
   app.get('/transactions/:id', (req, res) => {

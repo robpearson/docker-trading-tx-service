@@ -33,7 +33,7 @@ Every pull request gets its own short-lived test environment in Octopus.
 |---|---|---|
 | `GET` | `/` | Service name, version and environment |
 | `GET` | `/health` | Health check used by the deployment smoke test |
-| `GET` | `/transactions` | List transactions |
+| `GET` | `/transactions` | List transactions, optionally filtered with `?status=PENDING` or `?status=SETTLED` |
 | `GET` | `/transactions/:id` | Get one transaction |
 | `POST` | `/trade` | Create a pending transaction (`pair`, `side`, `amount`) |
 
